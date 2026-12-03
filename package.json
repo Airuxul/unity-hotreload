@@ -1,0 +1,12 @@
+{
+  "name": "com.air.hotreload",
+  "displayName": "Air Hot Reload",
+  "version": "0.1.0",
+  "unity": "2021.3",
+  "description": "Play mode C# hot reload: edit method bodies, add methods and fields without domain reload. Roslyn runs in an external dotnet process; the editor side only loads patch assemblies and detours methods.",
+  "keywords": ["hotreload", "roslyn", "detour", "editor"],
+  "category": "Editor",
+  "author": {
+    "name": "airuxul"
+  }
+}
