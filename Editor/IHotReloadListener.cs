@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Reflection;
 
@@ -9,17 +10,25 @@ namespace Air.HotReload.Editor
     /// </summary>
     public interface IHotReloadListener
     {
-        void OnPatchApplied(PatchInfo patch);
+        void OnPatchApplied(AirHRPatchInfo patch);
     }
 
-    public sealed class PatchInfo
+    public sealed class AirHRPatchInfo
     {
         public int Id;
         public string Assembly;
-        public string[] Files;
-        public string[] Warnings;
+        public string[] Files = Array.Empty<string>();
         public long CompileMs;
         public long ApplyMs;
+
+        /// <summary>没生效的改动及原因（kind 见 AirHRNoticeKinds）。</summary>
+        public AirHRNotice[] Notices = Array.Empty<AirHRNotice>();
+
+        /// <summary>本轮保存的文件里声明的类型全名（Type.FullName 格式）。含只改了字段初始值等没有方法被替换的类型。</summary>
+        public string[] ChangedTypes = Array.Empty<string>();
+
+        /// <summary>补丁里的新增类型（每个补丁一份新的 Type）。</summary>
+        public List<Type> NewTypes = new List<Type>();
 
         /// <summary>本次被替换的原方法（含之前补丁里仍然生效、这次重新指向新补丁的方法）。</summary>
         public List<MethodBase> PatchedMethods = new List<MethodBase>();

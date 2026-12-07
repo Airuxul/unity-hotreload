@@ -76,6 +76,70 @@ namespace Air.HotReload.TestTarget
         public static int Twice(this Sample s) => 2;
     }
 
+    // 虚调用：Play 中给 Puppy / Cat 加 override、删掉 Dog 的 override
+    public class Animal
+    {
+        public virtual string Speak() => "animal";
+
+        public virtual string Kind => "a";
+    }
+
+    public class Dog : Animal
+    {
+        public override string Speak() => "dog+" + base.Speak();
+    }
+
+    public class Puppy : Dog
+    {
+    }
+
+    public class Cat : Animal
+    {
+    }
+
+    // 构造函数与字段初始值
+    public class Counter
+    {
+        readonly int m_Start = 1;
+
+        public int Value;
+
+        public string Label { get; } = "c1";
+
+        public Counter()
+        {
+            Value = m_Start;
+        }
+    }
+
+    public struct Vec
+    {
+        public int X;
+
+        public int Scaled() => X * 2;
+    }
+
+    // Unity 消息方法：Play 中删掉 Update，计数应停住
+    public class Ticker : UnityEngine.MonoBehaviour
+    {
+        public int Count;
+
+        void Update()
+        {
+            Count++;
+        }
+    }
+
+    public interface IGreeter
+    {
+        string Greet();
+    }
+
+    public class Greeter : IGreeter
+    {
+        string IGreeter.Greet() => "hi";
+    }
+
     public static class SampleProbe
     {
         public static readonly Sample Instance = new Sample();
@@ -96,6 +160,11 @@ namespace Air.HotReload.TestTarget
                 "StaticValue=" + Sample.StaticValue(),
                 "Ext=" + s.Ext(),
                 "Prop=" + s.Prop,
+                "Speak=" + string.Join(",", new Animal().Speak(), new Dog().Speak(), new Puppy().Speak(), new Cat().Speak()),
+                "Kind=" + string.Join(",", new Animal().Kind, new Cat().Kind),
+                "Counter=" + new Counter().Value + "/" + new Counter().Label,
+                "Vec=" + new Vec { X = 5 }.Scaled(),
+                "Greet=" + ((IGreeter)new Greeter()).Greet(),
             };
             return string.Join("\n", r);
         }

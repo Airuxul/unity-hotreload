@@ -16,4 +16,9 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- 协议类型与 Unity 侧共用一份源码 -->
+    <Compile Include="../Editor/AirHRProtocol.cs" Link="AirHRProtocol.cs" />
+  </ItemGroup>
+
 </Project>

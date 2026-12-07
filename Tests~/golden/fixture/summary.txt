@@ -1,0 +1,1 @@
+{"type": "patch", "methods": 0, "newTypes": 2, "types": ["Air.HotReload.TestTarget.Sample", "Air.HotReload.TestTarget.Sample+AddedNested", "Air.HotReload.TestTarget.AddedTop"], "warnings": [], "errors": []}

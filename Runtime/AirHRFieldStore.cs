@@ -8,7 +8,7 @@ namespace Air.HotReload
     /// 热更新增字段的存储。CLR 不能给已加载的类型加字段，补丁代码里对新字段的读写都被改写成这里的调用。
     /// 实例字段挂在 ConditionalWeakTable 上，宿主对象被回收后值随之释放。
     /// </summary>
-    public static class FieldStore<T>
+    public static class AirHRFieldStore<T>
     {
         sealed class Box
         {

@@ -1,2 +1,5 @@
 Server~/bin/
 Server~/obj/
+Tests~/out/
+Tests~/golden.local/
+Tests~/cases.local.txt

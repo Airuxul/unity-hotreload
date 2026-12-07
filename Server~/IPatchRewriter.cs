@@ -29,7 +29,7 @@ public sealed class PatchContext
 
 public static class RewriterPlugins
 {
-    public static List<IPatchRewriter> Load(IEnumerable<string> paths)
+    public static List<IPatchRewriter> Load(IEnumerable<string> paths, Action<string> log)
     {
         var list = new List<IPatchRewriter>();
         foreach (var path in paths ?? Array.Empty<string>())
@@ -45,7 +45,7 @@ public static class RewriterPlugins
             }
             catch (Exception e)
             {
-                Wire.Log($"加载改写插件失败 {path}: {e.Message}");
+                log($"加载改写插件失败 {path}: {e.Message}");
             }
         }
         list.Sort((a, b) => a.Order.CompareTo(b.Order));
