@@ -5,7 +5,7 @@ Play 模式下改 C# 代码，保存后直接替换正在运行的方法，不�
 ## 安装
 
 1. 安装 .NET 8 SDK（`dotnet` 在 PATH 里）。服务端第一次进 Play 时自动编译到 `Library/AirHotReload/Server`。
-2. `Packages/manifest.json` 加一行：`"com.air.hotreload": "file:<本目录绝对路径>"`。
+2. `Packages/manifest.json` 加一行：`"com.air.unity-hotreload": "file:<本目录绝对路径>"`。
 3. Preferences › General › Script Changes While Playing 设为 **Recompile After Finished Playing**。
 4. Code Optimization 保持 **Debug**。
 

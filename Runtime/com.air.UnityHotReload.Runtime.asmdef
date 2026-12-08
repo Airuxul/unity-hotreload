@@ -1,5 +1,5 @@
 {
-  "name": "com.air.HotReload.Runtime",
+  "name": "com.air.UnityHotReload.Runtime",
   "rootNamespace": "Air.HotReload",
   "references": [],
   "includePlatforms": [

@@ -124,7 +124,7 @@ namespace Air.HotReload.Editor
         public static bool DefaultAssemblyFilter(CompilationAssembly asm)
         {
             if (asm.sourceFiles.Length == 0) return false;
-            if (asm.name == "com.air.HotReload.Editor" || asm.name == "com.air.HotReload.Runtime") return false;
+            if (asm.name == "com.air.UnityHotReload.Editor" || asm.name == "com.air.UnityHotReload.Runtime") return false;
 
             var path = PhysicalPath(asm.sourceFiles[0]);
             if (path.Contains("/Library/PackageCache/")) return false;

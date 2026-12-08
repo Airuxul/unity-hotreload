@@ -36,7 +36,7 @@ namespace Air.HotReload.Editor
                 projectRoot = HotReloadSettings.ProjectRoot,
                 outputDir = outputDir,
                 cacheDir = "Library/AirHotReload/Cache",
-                runtimeDll = "Library/ScriptAssemblies/com.air.HotReload.Runtime.dll",
+                runtimeDll = "Library/ScriptAssemblies/com.air.UnityHotReload.Runtime.dll",
                 sessionId = session,
                 verbose = HotReloadSettings.Verbose,
                 assemblies = assemblies,

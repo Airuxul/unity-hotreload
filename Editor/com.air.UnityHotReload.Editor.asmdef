@@ -1,12 +1,14 @@
 {
-  "name": "com.air.HotReload.TestTarget",
-  "rootNamespace": "Air.HotReload.TestTarget",
-  "references": [],
+  "name": "com.air.UnityHotReload.Editor",
+  "rootNamespace": "Air.HotReload.Editor",
+  "references": [
+    "com.air.UnityHotReload.Runtime"
+  ],
   "includePlatforms": [
     "Editor"
   ],
   "excludePlatforms": [],
-  "allowUnsafeCode": false,
+  "allowUnsafeCode": true,
   "overrideReferences": false,
   "precompiledReferences": [],
   "autoReferenced": false,
