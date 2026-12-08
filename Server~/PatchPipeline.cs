@@ -179,6 +179,7 @@ sealed class PatchPipeline
         if (patchDir != null) Directory.CreateDirectory(patchDir);
         result.SourceDir = patchDir;
         var roots = new List<(string name, CompilationUnitSyntax root)>();
+        var sourceTexts = trees.GroupBy(t => t.FilePath, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         var primaryDone = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
         var support = new SupportClass(map);
         Func<string, IReadOnlyDictionary<string, SyntaxNode>> baselineOf = warmup ? _ => s_EmptyBaseline : file => _baseline.Keys(asm, file, asm.ParseOptions);
@@ -205,7 +206,9 @@ sealed class PatchPipeline
             for (var i = 2; !usedNames.Add(unique); i++) unique = name + "_" + i;
             var path = Path.Combine(patchDir ?? "", unique + ".cs");
             // 成员拆出来以后 #if / #endif 不再配对，去掉（失效代码解析时已按宏排除）；用到的 extern alias 在文件开头声明
-            var text = TypeConflicts.WithExterns((CompilationUnitSyntax)SyntaxPrep.StripDirectives(root)).NormalizeWhitespace().ToFullString();
+            // 再按改写时的位置标注插 #line，补丁的序列点指回原文件（断点调试）
+            var text = LineDirectives.Apply(TypeConflicts.WithExterns((CompilationUnitSyntax)SyntaxPrep.StripDirectives(root)).NormalizeWhitespace(),
+                file => sourceTexts.TryGetValue(file, out var t) ? t.GetText() : null);
             if (patchDir != null) File.WriteAllText(path, text, Encoding.UTF8);
             patchTrees.Add(CSharpSyntaxTree.ParseText(SourceText.From(text, Encoding.UTF8), asm.ParseOptions, path));
         }

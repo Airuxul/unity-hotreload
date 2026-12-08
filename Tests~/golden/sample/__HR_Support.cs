@@ -1,3 +1,4 @@
+#line hidden
 namespace Air.HotReload.Generated
 {
     [global::Air.HotReload.AirHRPatchSupport]

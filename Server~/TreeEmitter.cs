@@ -2,6 +2,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Operations;
+using Microsoft.CodeAnalysis.Text;
 using static Microsoft.CodeAnalysis.CSharp.SyntaxFactory;
 
 namespace Air.HotReload.Server;
@@ -395,19 +396,24 @@ sealed class TreeEmitter
                 Warn(at, "this(...) 调用的是新增构造函数，暂不支持热更");
                 return null;
             }
-            statements.Add(ChainCall(target, syntax.Initializer.ArgumentList));
+            statements.Add(ChainCall(target, syntax.Initializer.ArgumentList, syntax));
         }
         else
         {
             statements.AddRange(fieldInits.Select(name => ParseStatement($"{name}({PatchNames.Self});")));
             if (chained != null && chained.ContainingType.SpecialType != SpecialType.System_Object)
             {
-                statements.Add(ChainCall(chained, syntax?.Initializer?.ArgumentList));
+                statements.Add(ChainCall(chained, syntax?.Initializer?.ArgumentList, syntax));
             }
             else if (chained == null && !sym.IsValueType)
             {
                 Warn(at, $"{sym.Name} 的构造函数：找不到要调用的基类构造函数");
                 return null;
+            }
+            else if (syntax != null && !sym.IsValueType)
+            {
+                // 补丁里不用调 object()，原构造函数在这里（构造函数头上）有序列点，放一个空语句占住，断点照样能停；struct 没有链调用，也没有这个点
+                statements.Add(LineDirectives.Mark(EmptyStatement(), syntax.SyntaxTree, ChainSpan(syntax)));
             }
         }
 
@@ -426,11 +432,21 @@ sealed class TreeEmitter
             .WithAttributeLists(SingletonList(AirHRPatchMethodAttribute(oc)))
             .WithModifiers(modifiers)
             .WithParameterList(ParameterList(SeparatedList(parameters)))
-            .WithBody(Block(statements));
+            .WithBody(ConstructorBlock(statements, syntax?.Body));
+    }
+
+    // 替换体的大括号对到原构造函数的大括号上，构造函数的 { / } 行下的断点也能命中
+    static BlockSyntax ConstructorBlock(List<StatementSyntax> statements, BlockSyntax source)
+    {
+        var block = Block(statements);
+        if (source == null) return block;
+        return block.WithOpenBraceToken(LineDirectives.Mark(block.OpenBraceToken, source.OpenBraceToken))
+            .WithCloseBraceToken(LineDirectives.Mark(block.CloseBraceToken, source.CloseBraceToken));
     }
 
     /// <param name="args">this(...) / base(...) 的实参；null 表示隐式的 base()</param>
-    StatementSyntax ChainCall(IMethodSymbol ctor, ArgumentListSyntax args)
+    /// <param name="syntax">所在的构造函数，标序列点用；null 表示编译器生成的无参构造函数</param>
+    StatementSyntax ChainCall(IMethodSymbol ctor, ArgumentListSyntax args, ConstructorDeclarationSyntax syntax)
     {
         var passed = new List<string> { (ctor.ContainingType.IsValueType ? "ref " : "") + PatchNames.Self };
         if (args != null)
@@ -438,7 +454,16 @@ sealed class TreeEmitter
             var rw = Rewriter(BodyScope.Static, args);
             passed.AddRange(args.Arguments.Select(a => ((ArgumentSyntax)rw.Visit(a)).WithoutTrivia().ToString()));
         }
-        return ParseStatement($"{_support.DirectCall(ctor)}({string.Join(", ", passed)});");
+        var call = ParseStatement($"{_support.DirectCall(ctor)}({string.Join(", ", passed)});");
+        return syntax == null ? call : LineDirectives.Mark(call, syntax.SyntaxTree, ChainSpan(syntax));
+    }
+
+    /// <summary>原构造函数里链调用的序列点：写了 base(...) / this(...) 从关键字到右括号，没写的在构造函数头上（修饰符到参数表）。</summary>
+    static TextSpan ChainSpan(ConstructorDeclarationSyntax syntax)
+    {
+        return syntax.Initializer is { } init
+            ? TextSpan.FromBounds(init.ThisOrBaseKeyword.SpanStart, init.ArgumentList.Span.End)
+            : TextSpan.FromBounds(syntax.Modifiers.Count > 0 ? syntax.Modifiers[0].SpanStart : syntax.Identifier.SpanStart, syntax.ParameterList.Span.End);
     }
 
     /// <summary>字段初始值：readonly 字段取可写引用，自动属性和字段式事件写后备字段。</summary>
@@ -450,13 +475,23 @@ sealed class TreeEmitter
         if (init is InitializerExpressionSyntax) value = $"new {type} {value}";
 
         var self = PatchNames.Self;
-        return ParseStatement(member switch
+        // 原构造函数里这个初始值的序列点：字段的第一个变量从声明开头（修饰符或类型）起，其余变量是变量本身；到变量末尾。属性的是初始值
+        var span = init.Span;
+        if (init.Parent is EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax declaration } declarator })
+        {
+            var field = declaration.Parent as BaseFieldDeclarationSyntax;
+            var start = declaration.Variables.IndexOf(declarator) > 0 ? declarator.SpanStart
+                : field is { Modifiers.Count: > 0 } ? field.Modifiers[0].SpanStart : declaration.SpanStart;
+            // 只有一个变量时到声明末尾（含分号）
+            span = TextSpan.FromBounds(start, declaration.Variables.Count == 1 && field != null ? field.Span.End : declarator.Span.End);
+        }
+        return LineDirectives.Mark(ParseStatement(member switch
         {
             IFieldSymbol { IsReadOnly: true } => $"{Rt}.AirHRRuntime.Writable(in {self}.{member.Name}) = {value};",
             IFieldSymbol => $"{self}.{member.Name} = {value};",
             IPropertySymbol => $"{Rt}.AirHRRuntime.SetField({self}, typeof({_map.TypeName(original)}), \"<{member.Name}>k__BackingField\", ({type})({value}));",
             _ => $"{Rt}.AirHRRuntime.SetField({self}, typeof({_map.TypeName(original)}), \"{member.Name}\", ({type})({value}));",
-        });
+        }), init.SyntaxTree, span);
     }
 
     /// <summary>
@@ -628,7 +663,8 @@ sealed class TreeEmitter
         var type = _map.TypeName(SymbolMap.ValueType(member));
         var value = Rewriter(BodyScope.Static, initializer).Visit(initializer).ToString();
         if (initializer is InitializerExpressionSyntax) value = $"new {type} {value}";
-        return ParseMemberDeclaration($"private static {type} {PatchNames.Init(member)}() => {value};");
+        var decl = (MethodDeclarationSyntax)ParseMemberDeclaration($"private static {type} {PatchNames.Init(member)}() => {value};");
+        return decl.WithExpressionBody(decl.ExpressionBody.WithExpression(LineDirectives.Mark(decl.ExpressionBody.Expression, initializer)));
     }
 
     // ───────────── 方法生成 ─────────────

@@ -153,6 +153,7 @@ Unity Editor（进程内，薄）                      dotnet 服务进程（Ser
 - **baseline 与 dll 对齐**：sync 时读 dll 旁 portable pdb 里每个源文件的 SHA256（编译时读到的原始字节），文件内容和它一致才收进 baseline；不一致（编译后又改过）保留上次一致的版本，只出真正改了的成员；从没对上过的（编译后新建的文件）不在 baseline 里，开局按改动出一次补丁（全部成员算改动），不报“某类改动不支持”的告警（无从判断）。不按修改时间判断：Unity 按内容决定是否重编，只保存没改、改了又改回的文件不会重编，dll 的修改时间不动。进 Play 时和 baseline 修改时间 / 大小不一致的文件按改动处理，内容和 baseline 一样的跳过。
 - **partial**：每个部分各自生成 `partial` 补丁类，保留各自文件的 using；`[AirHRPatchOf]`、构造函数、删除检查只在第一个部分上做，跨文件的初始值与构造函数按节点所在的树取语义模型。
 - **预处理指令**：源码编译用原始的树（含 `#if`）；生成的补丁源码去掉指令和失效代码，成员拆开后 `#if` / `#endif` 不再配对。
+- **断点调试**（LineDirectives）：补丁 pdb 的序列点和原程序集 pdb 一致（文件、起止行列），原文件里下的断点命中补丁方法。改写时给会生成序列点的语法标上它在原文件里的序列点范围（规则照 Roslyn：复合语句只到头部，字段初始值从修饰符起，switch 表达式从 `switch` 起，隐式 `base()` / `object()` 在构造函数头上等），出补丁源码时每个点另起一行写 `#line (起行,起列)-(止行,止列) 偏移 "原文件"`：点恰好从偏移列开始时 Roslyn 直接用这个范围，和改写后的代码多长无关。其余来自源码的记号尽量放回原行原列，签名和胶水代码 `#line hidden`；文件头 `#pragma checksum` 写原文件 SHA256。范围 `#line` 是 C# 10 的写法，Roslyn 4.8 不按语言版本拦，补丁照样按 C# 9 编译。只改记号之间的空白，插值字符串整体原样输出（插值洞里的 lambda 只保证行）。补丁方法是静态的，监视窗口里 `this` 要写成 `__self`。验证：bench 出补丁后逐点比对原 pdb（Game 17 个文件约 6000 个点零差异）。
 - **调试**：`dotnet AirHotReload.Server.dll <config.json> --once <file...>` 对指定文件出一次补丁后退出。config 用服务启动时写的 `Temp/AirHotReload/<session>/config.json`（同步过就用同目录的 `sync.json`），补丁源码在同目录 `patch_<n>/`。
 - **回归测试**：`Tests~/regress.py`（补丁源码与 golden 逐字比对，`--exclude` 测排除配置）、`Tests~/resident_test.py`（常驻协议），用法见 `Tests~/README.md`。
 - **回归用例**：`TestTarget/Fixtures~/*.cs`。Unity 不编译 `~` 目录，服务端把它们当成 Play 中新建的文件，`--once` 跑一遍看补丁能否编译、告警是否符合预期；`CrossFile.cs` 要和 `NewMembers.cs` 一起跑。Play 实测：`TestTarget/Sample.cs` 里的 Animal / Dog / Puppy / Cat（虚调用）、Counter（构造函数）、Vec（struct）、Greeter（显式接口）、Ticker（Unity 消息），改完调 `SampleProbe.Run()`。
@@ -171,4 +172,4 @@ Unity Editor（进程内，薄）                      dotnet 服务进程（Ser
 
 ## 6. 后续
 
-Edit 模式热更、arm64 detour（TODO，另换环境实现）、断点调试支持。补丁后刷新已打开的界面由业务侧实现 IHotReloadListener，插件只提供通知。
+Edit 模式热更、arm64 detour（TODO，另换环境实现）、断点调试的 IDE 实测（Rider 挂 Unity）。补丁后刷新已打开的界面由业务侧实现 IHotReloadListener，插件只提供通知。

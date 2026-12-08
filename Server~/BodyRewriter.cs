@@ -64,6 +64,76 @@ sealed class BodyRewriter : CSharpSyntaxRewriter
         return SyntaxFactory.IdentifierName(PatchNames.Self).WithTriviaFrom(at);
     }
 
+    // ───────────── 原位置标注（断点调试，见 LineDirectives） ─────────────
+
+    // 块的点在大括号上（VisitBlock），节点本身不标
+    public override SyntaxNode Visit(SyntaxNode node)
+    {
+        var result = base.Visit(node);
+        return result != null && node is not BlockSyntax && IsSequencePoint(node) ? LineDirectives.Mark(result, node) : result;
+    }
+
+    public override SyntaxToken VisitToken(SyntaxToken token) => LineDirectives.Keep(base.VisitToken(token), token);
+
+    /// <summary>编译器在这些语法的起点上生成序列点。</summary>
+    static bool IsSequencePoint(SyntaxNode node)
+    {
+        return node switch
+        {
+            StatementSyntax or CatchClauseSyntax or CatchFilterClauseSyntax => true,
+            // for / using / fixed 的声明；局部变量声明从第二个变量起每个变量一个点
+            VariableDeclarationSyntax { Parent: ForStatementSyntax or UsingStatementSyntax or FixedStatementSyntax } => true,
+            VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax d } v => d.Variables.IndexOf(v) > 0,
+            TypeSyntax t when t.Parent is ForEachStatementSyntax f && f.Type == t => true,
+            ExpressionSyntax e => e.Parent switch
+            {
+                ArrowExpressionClauseSyntax => true,
+                LambdaExpressionSyntax l => l.ExpressionBody == e,
+                ForStatementSyntax f => f.Condition == e || f.Initializers.Contains(e) || f.Incrementors.Contains(e),
+                ForEachStatementSyntax f => f.Expression == e,
+                ForEachVariableStatementSyntax f => f.Expression == e || f.Variable == e,
+                SwitchExpressionArmSyntax a => a.Expression == e,
+                QueryClauseSyntax or SelectOrGroupClauseSyntax or OrderingSyntax => true,
+                _ => false,
+            },
+            _ => false,
+        };
+    }
+
+    public override SyntaxNode VisitBlock(BlockSyntax node)
+    {
+        var block = (BlockSyntax)base.VisitBlock(node);
+        return block.WithOpenBraceToken(LineDirectives.Mark(block.OpenBraceToken, node.OpenBraceToken))
+            .WithCloseBraceToken(LineDirectives.Mark(block.CloseBraceToken, node.CloseBraceToken));
+    }
+
+    // foreach 每轮取下一个元素的点在 in 上
+    public override SyntaxNode VisitForEachStatement(ForEachStatementSyntax node)
+    {
+        var rewritten = (ForEachStatementSyntax)base.VisitForEachStatement(node);
+        return rewritten.WithInKeyword(LineDirectives.Mark(rewritten.InKeyword, node.InKeyword));
+    }
+
+    public override SyntaxNode VisitForEachVariableStatement(ForEachVariableStatementSyntax node)
+    {
+        var rewritten = (ForEachVariableStatementSyntax)base.VisitForEachVariableStatement(node);
+        return rewritten.WithInKeyword(LineDirectives.Mark(rewritten.InKeyword, node.InKeyword));
+    }
+
+    // switch 表达式整体一个点，从 switch 关键字到 }
+    public override SyntaxNode VisitSwitchExpression(SwitchExpressionSyntax node)
+    {
+        var rewritten = (SwitchExpressionSyntax)base.VisitSwitchExpression(node);
+        return rewritten.WithSwitchKeyword(LineDirectives.Mark(rewritten.SwitchKeyword, node.SwitchKeyword, node.CloseBraceToken.Span.End));
+    }
+
+    // do { } while (c); 的条件点从 while 到 ;
+    public override SyntaxNode VisitDoStatement(DoStatementSyntax node)
+    {
+        var rewritten = (DoStatementSyntax)base.VisitDoStatement(node);
+        return rewritten.WithWhileKeyword(LineDirectives.Mark(rewritten.WhileKeyword, node.WhileKeyword, node.SemicolonToken.Span.End));
+    }
+
     // ───────────── 位置判断 ─────────────
 
     static bool IsNamePartOfAccess(SimpleNameSyntax node)

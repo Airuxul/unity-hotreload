@@ -16,7 +16,7 @@ python -I Tests~/regress.py <build> <config.json> --update   # 有意改变输�
 - 本包用例（`TestTarget/`）的 golden 在 `golden/`，进仓库
 - 工程用例写在 `cases.local.txt`（每行 `名字 once|bench 路径`），golden 在 `golden.local/`，都不进仓库；工程代码变了要先 `--update`
 - `once`：对文件出一次补丁；`bench`：把 baseline 换成空文本，文件里全部成员按改动处理
-- 比对前 metadata token 归一成 `0xTOKEN`；摘要 `summary.txt` 去掉了耗时
+- 比对前 metadata token 归一成 `0xTOKEN`，`#line` / `#pragma checksum` 里的绝对路径换成 `<pkg>/`、`<project>/`；摘要 `summary.txt` 去掉了耗时
 
 ## 常驻协议
 

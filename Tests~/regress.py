@@ -40,6 +40,15 @@ if os.path.exists(local):
             cases.append((parts[0], parts[1], parts[2].strip(), 'golden.local'))
 
 TOKEN = re.compile(r'0x[0-9A-F]{8}')
+# #line / #pragma checksum 里是原文件的绝对路径，换成占位符，golden 不随机器变
+ROOTS = [(os.path.normpath(PKG), '<pkg>'), (os.path.normpath(cfg['projectRoot']), '<project>')]
+
+
+def normalize(text):
+    text = TOKEN.sub('0xTOKEN', text)
+    for root, mark in ROOTS:
+        text = text.replace(root + os.sep, mark + '/')
+    return text
 LAP = re.compile(r'\b[a-z]+ \d+ms\b\s*')
 
 
@@ -87,7 +96,7 @@ def run(name, mode, path):
         for f in os.listdir(src):
             if f.endswith('.cs'):
                 text = open(os.path.join(src, f), encoding='utf-8-sig').read()
-                open(os.path.join(out, f), 'w', encoding='utf-8').write(TOKEN.sub('0xTOKEN', text))
+                open(os.path.join(out, f), 'w', encoding='utf-8').write(normalize(text))
     return out
 
 
